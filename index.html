@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Snake.io</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { background: #0a0a1a; overflow: hidden; width: 100vw; height: 100vh; font-family: 'Segoe UI', sans-serif; touch-action: none; }
+
+  #screens { width: 100%; height: 100%; }
+
+  /* CHARACTER SELECT */
+  #selectScreen {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1a1a3e 0%, #0a0a1a 70%);
+    position: absolute; top: 0; left: 0; z-index: 10;
+  }
+  #selectScreen h1 {
+    font-size: 2rem; font-weight: 900; letter-spacing: 4px;
+    background: linear-gradient(90deg, #00e5ff, #7c4dff, #ff4081);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 6px; text-transform: uppercase;
+  }
+  #selectScreen p { color: #556; font-size: 0.8rem; margin-bottom: 28px; letter-spacing: 2px; }
+  #charGrid {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+    max-width: 320px; padding: 0 16px;
+  }
+  .charCard {
+    display: flex; flex-direction: column; align-items: center; cursor: pointer;
+    background: rgba(255,255,255,0.04); border: 2px solid rgba(255,255,255,0.08);
+    border-radius: 20px; padding: 14px 18px; transition: all 0.2s; width: 110px;
+  }
+  .charCard:hover, .charCard.selected {
+    border-color: #00e5ff; background: rgba(0,229,255,0.08);
+    transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,229,255,0.2);
+  }
+  .charCard .avatar {
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.2);
+    background: linear-gradient(135deg, #1a1a3e, #2a2a5e);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; overflow: hidden; margin-bottom: 8px;
+  }
+  .charCard .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .charCard .name { color: #ccc; font-size: 0.75rem; font-weight: 600; letter-spacing: 1px; }
+  #startBtn {
+    margin-top: 28px; padding: 14px 48px; font-size: 1rem; font-weight: 800;
+    letter-spacing: 3px; text-transform: uppercase;
+    background: linear-gradient(135deg, #00e5ff, #7c4dff);
+    border: none; border-radius: 50px; color: #fff; cursor: pointer;
+    box-shadow: 0 6px 24px rgba(0,229,255,0.35); transition: all 0.2s;
+  }
+  #startBtn:hover { transform: scale(1.05); box-shadow: 0 8px 32px rgba(0,229,255,0.5); }
+  #startBtn:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+  /* GAME SCREEN */
+  #gameScreen { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+  #gameCanvas { display: block; width: 100%; height: 100%; }
+
+  /* HUD */
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(6px); z-index: 5;
+  }
+  .hud-stat { display: flex; flex-direction: column; align-items: center; }
+  .hud-label { color: #556; font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; }
+  .hud-val { color: #00e5ff; font-size: 1.1rem; font-weight: 900; }
+  #restartBtn {
+    padding: 6px 16px; font-size: 0.7rem; font-weight: 700; letter-spacing: 2px;
+    background: rgba(255,64,129,0.2); border: 1px solid #ff4081;
+    border-radius: 20px; color: #ff4081; cursor: pointer; transition: all 0.2s;
+  }
+  #restartBtn:hover { background: rgba(255,64,129,0.4); }
+
+  /* JOYSTICK */
+  #joystickArea {
+    position: absolute; bottom: 24px; left: 24px;
+    width: 110px; height: 110px; z-index: 5;
+  }
+  #joystickBase {
+    width: 110px; height: 110px; border-radius: 50%;
+    background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.15);
+  }
+  #joystickKnob {
+    position: absolute; width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(0,229,255,0.5); border: 2px solid #00e5ff;
+    top: 50%; left: 50%; transform: translate(-50%,-50%);
+    pointer-events: none; transition: background 0.1s;
+  }
+
+  /* GAME OVER */
+  #gameOver {
+    display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.82); flex-direction: column;
+    align-items: center; justify-content: center; z-index: 20;
+    backdrop-filter: blur(8px);
+  }
+  #gameOver.show { display: flex; }
+  #gameOver h2 {
+    font-size: 2.4rem; font-weight: 900; letter-spacing: 4px;
+    background: linear-gradient(90deg, #ff4081, #7c4dff);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  #gameOver .go-score { color: #aaa; font-size: 1rem; margin-bottom: 24px; }
+  #gameOver .go-score span { color: #00e5ff; font-weight: 900; font-size: 1.4rem; }
+  #goRestartBtn {
+    padding: 14px 44px; font-size: 1rem; font-weight: 800; letter-spacing: 3px;
+    background: linear-gradient(135deg, #ff4081, #7c4dff);
+    border: none; border-radius: 50px; color: #fff; cursor: pointer;
+    box-shadow: 0 6px 24px rgba(255,64,129,0.35);
+  }
+  #goMenuBtn {
+    margin-top: 12px; padding: 10px 32px; font-size: 0.85rem; font-weight: 700;
+    letter-spacing: 2px; background: transparent; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 50px; color: #aaa; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="screens">
+
+  <!-- CHARACTER SELECT -->
+  <div id="selectScreen">
+    <h1>Snake.io</h1>
+    <p>ОБЕРИ ГЕРОЯ</p>
+    <div id="charGrid"></div>
+    <button id="startBtn" disabled>СТАРТ</button>
+  </div>
+
+  <!-- GAME -->
+  <div id="gameScreen">
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+      <div class="hud-stat"><span class="hud-label">Очки</span><span class="hud-val" id="hudScore">0</span></div>
+      <div class="hud-stat"><span class="hud-label">Довжина</span><span class="hud-val" id="hudLen">3</span></div>
+      <button id="restartBtn">⟳ RESTART</button>
+    </div>
+    <div id="joystickArea">
+      <div id="joystickBase"></div>
+      <div id="joystickKnob"></div>
+    </div>
+    <div id="gameOver">
+      <h2>GAME OVER</h2>
+      <div class="go-score">Рахунок: <span id="goScore">0</span></div>
+      <button id="goRestartBtn">ГРАТИ ЩЕ РАЗ</button>
+      <button id="goMenuBtn">МЕНЮ</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================== CONFIG =====================
+const CHARS = [
+  { name: 'Tito',    file: 'Tito.png',    emoji: '🦁' },
+  { name: 'Smartik', file: 'Smartik.png', emoji: '🤓' },
+  { name: 'Junior',  file: 'Junior.png',  emoji: '😎' },
+  { name: 'Fil',     file: 'Fil.png',     emoji: '🐘' },
+  { name: 'Milka',   file: 'Milka.png',   emoji: '🐄' },
+];
+
+const MAP_W = 2400, MAP_H = 2400;
+const SEG_R = 14; // segment radius
+const HEAD_R = 18;
+const SPEED = 2.2;
+const BOT_COUNT = 4;
+const FOOD_COUNT = 60;
+const FOOD_R = 9;
+
+// ===================== STATE =====================
+let canvas, ctx;
+let selectedChar = null;
+let playerSnake = null;
+let bots = [];
+let foods = [];
+let score = 0;
+let gameRunning = false;
+let animId = null;
+let charImages = {}; // name -> HTMLImageElement (or null)
+let lastTime = 0;
+
+// Joystick
+let joyActive = false, joyX = 0, joyY = 0;
+let joyOrigin = { x: 0, y: 0 };
+const JOY_MAX = 40;
+let inputAngle = null; // radians, null = forward
+
+// Swipe
+let swipeStart = null;
+
+// ===================== LOAD IMAGES =====================
+function loadImages(cb) {
+  let loaded = 0;
+  const total = CHARS.length;
+  CHARS.forEach(c => {
+    const img = new Image();
+    img.onload = () => { charImages[c.name] = img; loaded++; if(loaded===total) cb(); };
+    img.onerror = () => { charImages[c.name] = null; loaded++; if(loaded===total) cb(); };
+    img.src = c.file;
+  });
+}
+
+// ===================== SELECT SCREEN =====================
+function buildSelectScreen() {
+  const grid = document.getElementById('charGrid');
+  grid.innerHTML = '';
+  CHARS.forEach((c, i) => {
+    const card = document.createElement('div');
+    card.className = 'charCard';
+    card.innerHTML = `<div class="avatar" id="av_${i}"></div><div class="name">${c.name}</div>`;
+    const av = card.querySelector('.avatar');
+    if(charImages[c.name]) {
+      const img = document.createElement('img');
+      img.src = charImages[c.name].src;
+      av.appendChild(img);
+    } else {
+      av.textContent = c.emoji;
+    }
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.charCard').forEach(x => x.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedChar = c;
+      document.getElementById('startBtn').disabled = false;
+    });
+    grid.appendChild(card);
+  });
+  document.getElementById('startBtn').onclick = startGame;
+}
+
+// ===================== SNAKE CLASS =====================
+class Snake {
+  constructor(x, y, charName, isPlayer) {
+    this.char = charName;
+    this.isPlayer = isPlayer;
+    this.alive = true;
+    this.angle = Math.random() * Math.PI * 2;
+    this.targetAngle = this.angle;
+    this.speed = SPEED;
+    this.segments = [];
+    for(let i = 0; i < 6; i++) {
+      this.segments.push({
+        x: x - Math.cos(this.angle) * i * SEG_R * 1.6,
+        y: y - Math.sin(this.angle) * i * SEG_R * 1.6
+      });
+    }
+    this.score = 0;
+    // Bot AI
+    this.botTimer = 0;
+    this.botTarget = null;
+  }
+
+  get head() { return this.segments[0]; }
+  get length() { return this.segments.length; }
+
+  update(dt, angle) {
+    if(!this.alive) return;
+
+    // Smooth angle
+    if(angle !== null) {
+      let diff = angle - this.angle;
+      while(diff > Math.PI) diff -= Math.PI * 2;
+      while(diff < -Math.PI) diff += Math.PI * 2;
+      const turn = Math.min(Math.abs(diff), 0.08) * Math.sign(diff);
+      this.angle += turn;
+    }
+
+    const newHead = {
+      x: this.head.x + Math.cos(this.angle) * this.speed,
+      y: this.head.y + Math.sin(this.angle) * this.speed
+    };
+
+    // Wall bounce
+    newHead.x = Math.max(HEAD_R, Math.min(MAP_W - HEAD_R, newHead.x));
+    newHead.y = Math.max(HEAD_R, Math.min(MAP_H - HEAD_R, newHead.y));
+    if(newHead.x <= HEAD_R || newHead.x >= MAP_W - HEAD_R) this.angle = Math.PI - this.angle;
+    if(newHead.y <= HEAD_R || newHead.y >= MAP_H - HEAD_R) this.angle = -this.angle;
+
+    this.segments.unshift(newHead);
+    this.segments.pop();
+  }
+
+  grow(amount) {
+    const tail = this.segments[this.segments.length - 1];
+    for(let i = 0; i < amount; i++) this.segments.push({ ...tail });
+  }
+
+  botAI() {
+    if(!this.alive) return null;
+    this.botTimer--;
+    if(this.botTimer <= 0) {
+      this.botTimer = 20 + Math.random() * 40;
+      // Find nearest food
+      let best = null, bestD = 9999;
+      for(const f of foods) {
+        const d = dist(this.head, f);
+        if(d < bestD) { bestD = d; best = f; }
+      }
+      if(best) {
+        this.botTarget = best;
+      } else {
+        this.botTarget = { x: MAP_W/2 + (Math.random()-0.5)*400, y: MAP_H/2 + (Math.random()-0.5)*400 };
+      }
+    }
+    if(this.botTarget) {
+      return Math.atan2(this.botTarget.y - this.head.y, this.botTarget.x - this.head.x);
+    }
+    return this.angle;
+  }
+
+  draw(cam) {
+    if(!this.alive) return;
+    const img = charImages[this.char];
+
+    for(let i = this.segments.length - 1; i >= 0; i--) {
+      const s = this.segments[i];
+      const sx = s.x - cam.x, sy = s.y - cam.y;
+      const r = i === 0 ? HEAD_R : SEG_R;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      if(img) {
+        ctx.drawImage(img, sx - r, sy - r, r * 2, r * 2);
+      } else {
+        // Fallback gradient
+        const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+        grad.addColorStop(0, this.isPlayer ? '#00e5ff' : '#ff4081');
+        grad.addColorStop(1, this.isPlayer ? '#0044aa' : '#880022');
+        ctx.fillStyle = grad;
+        ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+        ctx.fillStyle = '#fff';
+        ctx.font = `${r}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const ch = CHARS.find(c => c.name === this.char);
+        ctx.fillText(ch ? ch.emoji : '?', sx, sy);
+      }
+
+      ctx.restore();
+
+      // Border ring
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = i === 0
+        ? (this.isPlayer ? 'rgba(0,229,255,0.9)' : 'rgba(255,64,129,0.9)')
+        : 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = i === 0 ? 2.5 : 1;
+      ctx.stroke();
+    }
+
+    // Eyes on head
+    if(!img) return;
+    const hx = this.head.x - cam.x, hy = this.head.y - cam.y;
+    const eyeOff = HEAD_R * 0.45;
+    const ex1x = hx + Math.cos(this.angle - 0.6) * eyeOff;
+    const ex1y = hy + Math.sin(this.angle - 0.6) * eyeOff;
+    const ex2x = hx + Math.cos(this.angle + 0.6) * eyeOff;
+    const ex2y = hy + Math.sin(this.angle + 0.6) * eyeOff;
+    [ex1x, ex2x].forEach((ex, i) => {
+      const ey = i === 0 ? ex1y : ex2y;
+      ctx.beginPath(); ctx.arc(ex, ey, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(ex + Math.cos(this.angle)*1, ey + Math.sin(this.angle)*1, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#000'; ctx.fill();
+    });
+  }
+}
+
+// ===================== FOOD =====================
+function spawnFood(count) {
+  for(let i = 0; i < count; i++) {
+    const ch = CHARS[Math.floor(Math.random() * CHARS.length)];
+    foods.push({
+      x: FOOD_R + Math.random() * (MAP_W - FOOD_R * 2),
+      y: FOOD_R + Math.random() * (MAP_H - FOOD_R * 2),
+      char: ch.name, emoji: ch.emoji
+    });
+  }
+}
+
+function drawFood(cam) {
+  for(const f of foods) {
+    const fx = f.x - cam.x, fy = f.y - cam.y;
+    if(fx < -FOOD_R * 2 || fx > canvas.width + FOOD_R * 2) continue;
+    if(fy < -FOOD_R * 2 || fy > canvas.height + FOOD_R * 2) continue;
+
+    const img = charImages[f.char];
+    ctx.save();
+    ctx.beginPath(); ctx.arc(fx, fy, FOOD_R, 0, Math.PI * 2); ctx.clip();
+    if(img) {
+      ctx.drawImage(img, fx - FOOD_R, fy - FOOD_R, FOOD_R * 2, FOOD_R * 2);
+    } else {
+      ctx.fillStyle = '#333';
+      ctx.fillRect(fx - FOOD_R, fy - FOOD_R, FOOD_R * 2, FOOD_R * 2);
+      ctx.fillStyle = '#fff';
+      ctx.font = `${FOOD_R}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(f.emoji, fx, fy);
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(fx, fy, FOOD_R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Glow
+    ctx.beginPath(); ctx.arc(fx, fy, FOOD_R + 3, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,220,0,0.15)'; ctx.lineWidth = 4; ctx.stroke();
+  }
+}
+
+function snakeToFood(snake) {
+  // Convert dead bot to food
+  const step = 3;
+  for(let i = 0; i < snake.segments.length; i += step) {
+    const s = snake.segments[i];
+    const ch = CHARS[Math.floor(Math.random() * CHARS.length)];
+    foods.push({ x: s.x, y: s.y, char: ch.name, emoji: ch.emoji });
+  }
+  while(foods.length > FOOD_COUNT * 2) foods.shift();
+}
+
+// ===================== HELPERS =====================
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function circleCollide(ax, ay, ar, bx, by, br) {
+  return Math.hypot(ax - bx, ay - by) < ar + br;
+}
+
+function checkFoodCollision(snake) {
+  const h = snake.head;
+  for(let i = foods.length - 1; i >= 0; i--) {
+    if(dist(h, foods[i]) < HEAD_R + FOOD_R) {
+      foods.splice(i, 1);
+      snake.grow(2);
+      if(snake.isPlayer) {
+        score += 10;
+        updateHUD();
+      }
+      if(foods.length < FOOD_COUNT) spawnFood(1);
+    }
+  }
+}
+
+function checkSnakeCollisions() {
+  const allSnakes = [playerSnake, ...bots].filter(s => s && s.alive);
+  for(const s of allSnakes) {
+    if(!s.alive) continue;
+    for(const other of allSnakes) {
+      if(s === other || !other.alive) continue;
+      // s's head vs other's body (skip first few segments)
+      const startSeg = (s === playerSnake || other === playerSnake) ? 0 : 3;
+      for(let i = startSeg; i < other.segments.length; i++) {
+        const seg = other.segments[i];
+        if(dist(s.head, seg) < HEAD_R + SEG_R - 4) {
+          s.alive = false;
+          snakeToFood(s);
+          if(s.isPlayer) { endGame(); return; }
+          break;
+        }
+      }
+      if(!s.alive) break;
+    }
+  }
+  // Respawn dead bots
+  bots.forEach((b, idx) => {
+    if(!b.alive) {
+      const ch = randomBotChar();
+      const rx = HEAD_R + Math.random() * (MAP_W - HEAD_R * 2);
+      const ry = HEAD_R + Math.random() * (MAP_H - HEAD_R * 2);
+      bots[idx] = new Snake(rx, ry, ch, false);
+    }
+  });
+}
+
+function randomBotChar() {
+  const others = CHARS.filter(c => c.name !== selectedChar.name);
+  return others[Math.floor(Math.random() * others.length)].name;
+}
+
+// ===================== DRAW MAP =====================
+function drawMap(cam) {
+  // Background
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid
+  const gridSize = 80;
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  const offX = (-cam.x) % gridSize;
+  const offY = (-cam.y) % gridSize;
+  for(let x = offX; x < canvas.width; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for(let y = offY; y < canvas.height; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // Map border
+  const bx = -cam.x, by = -cam.y;
+  ctx.strokeStyle = 'rgba(0,229,255,0.15)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(bx, by, MAP_W, MAP_H);
+}
+
+// ===================== UPDATE HUD =====================
+function updateHUD() {
+  document.getElementById('hudScore').textContent = score;
+  document.getElementById('hudLen').textContent = playerSnake ? playerSnake.length : 0;
+}
+
+// ===================== GAME LOOP =====================
+function gameLoop(ts) {
+  if(!gameRunning) return;
+  const dt = Math.min(ts - lastTime, 50);
+  lastTime = ts;
+
+  // Camera
+  const cam = {
+    x: playerSnake.head.x - canvas.width / 2,
+    y: playerSnake.head.y - canvas.height / 2
+  };
+
+  // Draw
+  drawMap(cam);
+  drawFood(cam);
+
+  // Update + draw bots
+  for(const bot of bots) {
+    if(!bot.alive) continue;
+    const ba = bot.botAI();
+    bot.update(dt, ba);
+    checkFoodCollision(bot);
+    bot.draw(cam);
+  }
+
+  // Update + draw player
+  playerSnake.update(dt, inputAngle);
+  checkFoodCollision(playerSnake);
+  checkSnakeCollisions();
+  if(playerSnake.alive) playerSnake.draw(cam);
+
+  updateHUD();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+// ===================== GAME START / END =====================
+function startGame() {
+  if(!selectedChar) return;
+  document.getElementById('selectScreen').style.display = 'none';
+  document.getElementById('gameScreen').style.display = 'block';
+  document.getElementById('gameOver').classList.remove('show');
+
+  canvas = document.getElementById('gameCanvas');
+  ctx = canvas.getContext('2d');
+  resizeCanvas();
+
+  score = 0;
+  foods = [];
+  bots = [];
+  inputAngle = null;
+
+  spawnFood(FOOD_COUNT);
+
+  playerSnake = new Snake(MAP_W / 2, MAP_H / 2, selectedChar.name, true);
+
+  for(let i = 0; i < BOT_COUNT; i++) {
+    const ch = randomBotChar();
+    const rx = 200 + Math.random() * (MAP_W - 400);
+    const ry = 200 + Math.random() * (MAP_H - 400);
+    bots.push(new Snake(rx, ry, ch, false));
+  }
+
+  gameRunning = true;
+  lastTime = performance.now();
+  if(animId) cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(gameLoop);
+  updateHUD();
+}
+
+function endGame() {
+  gameRunning = false;
+  document.getElementById('goScore').textContent = score;
+  document.getElementById('gameOver').classList.add('show');
+}
+
+function restartGame() {
+  startGame();
+}
+
+function goMenu() {
+  gameRunning = false;
+  document.getElementById('gameOver').classList.remove('show');
+  document.getElementById('gameScreen').style.display = 'none';
+  document.getElementById('selectScreen').style.display = 'flex';
+}
+
+// ===================== RESIZE =====================
+function resizeCanvas() {
+  if(!canvas) return;
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+// ===================== JOYSTICK =====================
+const joystickArea = document.getElementById('joystickArea');
+const joystickKnob = document.getElementById('joystickKnob');
+
+function getJoyRect() { return joystickArea.getBoundingClientRect(); }
+
+function joyMove(clientX, clientY) {
+  const rect = getJoyRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const d = Math.hypot(dx, dy);
+  if(d > JOY_MAX) { dx = dx / d * JOY_MAX; dy = dy / d * JOY_MAX; }
+  joystickKnob.style.left = (50 + dx / rect.width * 100) + '%';
+  joystickKnob.style.top = (50 + dy / rect.height * 100) + '%';
+  joystickKnob.style.transform = 'translate(-50%,-50%)';
+  if(d > 6) inputAngle = Math.atan2(dy, dx);
+}
+
+function joyReset() {
+  joyActive = false;
+  joystickKnob.style.left = '50%';
+  joystickKnob.style.top = '50%';
+}
+
+joystickArea.addEventListener('touchstart', e => {
+  e.preventDefault();
+  joyActive = true;
+  joyMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+
+joystickArea.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if(joyActive) joyMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+
+joystickArea.addEventListener('touchend', e => {
+  e.preventDefault();
+  joyReset();
+}, { passive: false });
+
+// Mouse joystick
+joystickArea.addEventListener('mousedown', e => {
+  joyActive = true;
+  joyMove(e.clientX, e.clientY);
+});
+document.addEventListener('mousemove', e => {
+  if(joyActive) joyMove(e.clientX, e.clientY);
+});
+document.addEventListener('mouseup', () => { if(joyActive) { joyReset(); } });
+
+// ===================== SWIPE ON CANVAS =====================
+document.getElementById('gameCanvas')?.addEventListener('touchstart', e => {
+  if(!gameRunning) return;
+  const t = e.touches[0];
+  // Ignore joystick area
+  const jr = getJoyRect();
+  if(t.clientX >= jr.left && t.clientX <= jr.right && t.clientY >= jr.top && t.clientY <= jr.bottom) return;
+  swipeStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+
+document.getElementById('gameCanvas')?.addEventListener('touchmove', e => {
+  if(!gameRunning || !swipeStart) return;
+  const t = e.touches[0];
+  const dx = t.clientX - swipeStart.x;
+  const dy = t.clientY - swipeStart.y;
+  if(Math.hypot(dx, dy) > 10) {
+    inputAngle = Math.atan2(dy, dx);
+  }
+}, { passive: true });
+
+document.getElementById('gameCanvas')?.addEventListener('touchend', () => { swipeStart = null; }, { passive: true });
+
+// ===================== BUTTONS =====================
+document.getElementById('restartBtn').onclick = restartGame;
+document.getElementById('goRestartBtn').onclick = restartGame;
+document.getElementById('goMenuBtn').onclick = goMenu;
+
+// ===================== INIT =====================
+loadImages(() => {
+  buildSelectScreen();
+});
+</script>
+</body>
+</html>
